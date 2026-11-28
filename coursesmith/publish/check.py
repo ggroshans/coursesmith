@@ -189,7 +189,7 @@ def run(subject, log=print):
     for p in built:
         if p.stat().st_size > limit:
             problems.append(f"{p.name}: {p.stat().st_size // 1024} KB exceeds {limit // 1024} KB")
-    if not built:
+    if not built and not (config.EPUB_DIR / subject.slug / f"{subject.slug}-complete.epub").exists():
         warnings.append("no EPUBs built yet (run `publish build`)")
 
     log(f"[check] {subject.slug}: {len(units)} units, {len(seq)} entries, {len(problems)} problems, "

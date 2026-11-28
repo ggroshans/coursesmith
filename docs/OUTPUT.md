@@ -4,7 +4,8 @@ A finished subject can be used three ways:
 
 - **`output/course.json`** (`coursesmith export <subject>`): the whole course in one file, for any renderer.
   This is the file to build on.
-- **EPUBs** (`coursesmith publish build <subject>`): one per unit plus the complete course, in `build/epubs/<slug>/`.
+- **EPUB** (`coursesmith publish build <subject>`): the complete course as one book of its content, in
+  `build/epubs/<slug>/`; `--units` also writes one EPUB per unit.
 - **The subject's own files** (`entries/*.jsonl`, `order.json`, `units.json`, `glossary.json`,
   `output/prose.json`), documented in `SCHEMA.md`. Read these if you are changing the course, not just showing it.
 

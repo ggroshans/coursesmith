@@ -1,4 +1,4 @@
-"""publish build: every unit EPUB plus the complete-course EPUB, into build/epubs/<subject>/."""
+"""publish build: the complete-course EPUB (and, on request, unit EPUBs), into build/epubs/<subject>/."""
 import hashlib
 import json
 
@@ -8,7 +8,7 @@ from . import figures
 from .edition import Edition
 
 
-def build(subject, units=None, complete=True, log=print):
+def build(subject, units=None, complete=True, all_units=False, log=print):
     ed = Edition(subject)
     figures.ERRORS.clear()
     out_dir = config.EPUB_DIR / subject.slug
@@ -16,11 +16,11 @@ def build(subject, units=None, complete=True, log=print):
     wanted = set(units or [])
     manifest = {"subject": subject.slug, "built": now_iso(), "units": {}, "complete": None}
     old = out_dir / "manifest.json"
-    if wanted and old.exists():
+    if (wanted or not all_units) and old.exists():
         manifest["units"] = json.loads(old.read_text(encoding="utf-8")).get("units", {})
     sizes = []
     for u in ed.units:
-        if wanted and u["n"] not in wanted:
+        if (wanted and u["n"] not in wanted) or not (wanted or all_units):
             continue
         path, size = ed.build_unit(u, out_dir)
         sizes.append(size)

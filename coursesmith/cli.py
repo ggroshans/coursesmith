@@ -401,12 +401,13 @@ def cmd_units_build(a):
         raise SystemExit(f"units build: {e}")
 
 
-@command("publish build", "build every unit EPUB and the complete-course EPUB",
-         arg("--unit", type=int, action="append", help="only these units (repeatable)"),
+@command("publish build", "build the complete-course EPUB (--units for one EPUB per unit too)",
+         arg("--units", action="store_true", help="also build every unit EPUB"),
+         arg("--unit", type=int, action="append", help="only these unit EPUBs (repeatable)"),
          arg("--no-complete", action="store_true", help="skip the complete-course EPUB"))
 def cmd_publish_build(a):
     from .publish import build
-    build.build(a.subject, units=a.unit, complete=not a.no_complete)
+    build.build(a.subject, units=a.unit, complete=not a.no_complete, all_units=a.units)
 
 
 @command("images", "fetch licensed, dithered images for entries that want one",

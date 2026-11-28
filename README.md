@@ -490,7 +490,7 @@ titles.
 | Output | Made by | What's inside |
 |---|---|---|
 | **`output/course.json`** | `coursesmith export` | The outline. Every entry in order with its prose, facts and citations. Units, glossary and questions. The full text of every cited sentence, with its page and revision. |
-| **EPUBs** | `coursesmith publish build` | One per unit plus one for the whole course, in `build/epubs/<slug>/`. Each has a sources and license page. |
+| **EPUBs** | `coursesmith publish build` | The whole course as one book (content only, grouped by part and chapter, with one sources and license page at the end), in `build/epubs/<slug>/`. `--units` also builds one EPUB per unit. |
 | **Subject files** | every stage | Each one is documented in [`SCHEMA.md`](SCHEMA.md). |
 
 [`docs/OUTPUT.md`](docs/OUTPUT.md) describes the `course.json` format and includes recipes for a web app,

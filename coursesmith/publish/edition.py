@@ -1,4 +1,8 @@
-"""Render editions: one EPUB per unit, plus one complete-course EPUB per subject.
+"""Render editions: the complete-course EPUB, and (on request) one EPUB per unit.
+
+The complete edition is the course's content only, as a book: part pages with their chapters, openers,
+entries and chapter reviews, the closing, a glossary, and one sources-and-license page at the end. No unit
+numbers, tag lines, questions or "next" lines.
 
 A unit edition reads, in order: where you are (part > chapter, or the time span and the proportional clock
 for chronological subjects), unit n / N, reading time, "second pass" after a wrap; last time (and the answer
@@ -35,8 +39,6 @@ p { margin: 0 0 0.55em; }
 .date { font-size: 0.85em; font-weight: bold; margin: 0 0 0.25em; }
 .tags { font-size: 0.72em; font-family: sans-serif; margin: 0.25em 0 0; }
 .entry { margin: 0 0 1.1em; }
-.unitmark { font-size: 0.75em; font-family: sans-serif; text-transform: uppercase; letter-spacing: 0.05em;
-  margin: 1.4em 0 0.2em; }
 dl { margin: 0.3em 0; } dt { font-weight: bold; } dd { margin: 0 0 0.45em 1em; }
 .attribution { font-size: 0.78em; } .attribution p { margin: 0 0 0.45em; }
 figure { margin: 0.6em 0; text-align: center; } figure img { max-width: 100%; }
@@ -88,6 +90,7 @@ class Edition:
                        for i, e in self.entries.items()}
         self.modified = (self.units_doc.get("built") or "2026-01-01T00:00Z").replace("Z", ":00Z")
         self.width = max(3, len(str(self.total)))
+        self.unit_refs = True   # cross-references name the unit they are in (unit editions only)
         self.origin_ma = subject.edition.get("clock_origin_ma")
         self.figs = figures.load(subject)
         self.registry = A.course_registry(subject)
@@ -145,7 +148,7 @@ class Edition:
 
     def _ref(self, eid):
         t = self.titles.get(eid, eid)
-        u = self.unit_of.get(eid)
+        u = self.unit_of.get(eid) if self.unit_refs else None
         return f"{t} (Unit {u})" if u else t
 
     def source_names(self, e, limit=6):
@@ -187,7 +190,7 @@ class Edition:
             bits.append(" ".join("+ " + escape(x) for x in ext))
         return " · ".join(bits)
 
-    def entry_html(self, eid, images=None, level="h3"):
+    def entry_html(self, eid, images=None, level="h3", tags=True):
         e = self.entries[eid]
         out = [f'<div class="entry" id="{eid}"><{level}>{_inline(self.titles[eid])}</{level}>']
         if self.s.chronological and e.get("date_display"):
@@ -202,7 +205,9 @@ class Edition:
         if self.figs.get(eid) and images is not None:
             out.append(figures.figures_html(self.figs[eid], images.figs, eid))
         out.append(self.explain_html(eid))
-        out.append(f'<p class="tags">{self.tag_line(e)}</p></div>')
+        if tags:
+            out.append(f'<p class="tags">{self.tag_line(e)}</p>')
+        out.append("</div>")
         return "".join(out)
 
     def where(self, u):
@@ -387,6 +392,7 @@ class Edition:
     def build_complete(self, out_dir=None):
         out_dir = out_dir or config.EPUB_DIR / self.s.slug
         order = [i for u in self.units for i in u["entries"]]
+        self.unit_refs = False
         book = Epub(self.identifier("complete"), f"{self.s.title} — the complete course", self.modified,
                     creator=self.creator, rights=self.rights,
                     description=(self.s.cfg.get("description") or "").strip() or None, series=self.s.title,
@@ -403,7 +409,7 @@ class Edition:
             if not groups or groups[-1][0] != part:
                 groups.append((part, []))
             groups[-1][1].append(i)
-        seen, unit_start = set(), {u["entries"][0]: u["n"] for u in self.units}
+        seen = set()
         for k, (part, ids) in enumerate(groups, start=1):
             href = f"part-{k:03d}.xhtml"
             out, children = [f"<h1>{escape(part)}</h1>"], []
@@ -419,9 +425,7 @@ class Edition:
                         children.append({"title": title, "href": f"{href}#n-{nid}"})
                     if self.prose["openers"].get(nid):
                         out.append(f'<p class="opener">{_inline(self.prose["openers"][nid])}</p>')
-                if i in unit_start:
-                    out.append(f'<p class="unitmark">Unit {unit_start[i]}</p>')
-                out.append(self.entry_html(i, imgs))
+                out.append(self.entry_html(i, imgs, tags=False))
                 leaf = path[-1] if path else None
                 if leaf and self.prose["reviews"].get(leaf) and self._last_of_leaf(leaf) == i:
                     out.append(f"<h3>Chapter review</h3>{_paras(self.prose['reviews'][leaf])}")
@@ -432,10 +436,11 @@ class Edition:
         if self.glossary:
             items = sorted(self.glossary.values(), key=lambda t: t["term"].lower())
             book.add_page("glossary", "glossary.xhtml", "Glossary", "<h1>Glossary</h1><dl>" + "".join(
-                f"<dt>{_inline(t['term'])} <small>(Unit {t['unit']})</small></dt><dd>{_inline(t['text'])}</dd>"
+                f"<dt>{_inline(t['term'])}</dt><dd>{_inline(t['text'])}</dd>"
                 for t in items) + "</dl>")
         book.add_page("sources", "sources.xhtml", "Sources and license", self.attribution_html(order))
         path = out_dir / f"{self.s.slug}-complete.epub"
+        self.unit_refs = True
         return path, book.write(path)
 
     def _last_of_leaf(self, leaf):
@@ -446,9 +451,8 @@ class Edition:
                     self._leaf_last[self.outline.leaf(self.entries[i])] = i
         return self._leaf_last.get(leaf)
 
-    def _unit_sizes(self):
-        sizes = sorted({len(u["entries"]) for u in self.units}) or [0]
-        return f"{sizes[0]}–{sizes[-1]}" if sizes[0] != sizes[-1] else str(sizes[0])
+    def _n_chapters(self):
+        return len({self.outline.leaf(self.entries[i]) for u in self.units for i in u["entries"]})
 
     def _about_html(self, n_entries):
         desc = (self.s.cfg.get("description") or "").strip()
@@ -460,14 +464,13 @@ class Edition:
         if self.wiki_only:
             trace = ("Every fact traces to a "
                      "Wikipedia revision listed under Sources and license at the end of this book, or to a verified "
-                     "external source named in the entry's tag line. Nothing comes from general knowledge.</p>")
+                     "external source listed there. Nothing comes from general knowledge.</p>")
         else:
             trace = ("Every fact traces to a source version listed under Sources and license at the end of this book "
                      "(a Wikipedia revision, a repository commit, an RFC, a documentation snapshot or a paper), or to "
-                     "a verified external source named in the entry's tag line. Nothing comes from general "
-                     "knowledge.</p>")
+                     "a verified external source listed there. Nothing comes from general knowledge.</p>")
         return (f"<h1>About this course</h1>{_paras(desc)}"
-                f"<p>{n_entries:,} entries in {self.total} units of {self._unit_sizes()} entries each. "
+                f"<p>{n_entries:,} entries in {self._n_chapters()} chapters. "
                 + trace +
                 f"<p>Source tiers: {escape(tier_txt)}. An entry is <i>primary</i> when a cited paper or an "
                 "authority confirms its key claim.</p>"

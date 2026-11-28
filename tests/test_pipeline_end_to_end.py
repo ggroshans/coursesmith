@@ -212,6 +212,13 @@ class MixedSourcePipelineTest(unittest.TestCase):
 
             from coursesmith import config
             man = pbuild.build(subj, log=quiet)
+            self.assertEqual(man["units"], {})          # the complete course only, unless units are asked for
+            whole = zipfile.ZipFile(config.EPUB_DIR / "sysd" / man["complete"]["file"])
+            book = "".join(whole.read(n).decode() for n in whole.namelist() if n.endswith(".xhtml"))
+            for scaffold in ('class="tags"', "(Unit ", ">Unit ", "Next:", "Last time"):
+                self.assertNotIn(scaffold, book)
+            self.assertIn("Sources and license", book)  # one attribution page at the end
+            man = pbuild.build(subj, all_units=True, log=quiet)
             epub = config.EPUB_DIR / "sysd" / man["units"]["1"]["file"]
             z = zipfile.ZipFile(epub)
             sources = z.read("OEBPS/sources.xhtml").decode()
